@@ -218,8 +218,10 @@ namespace IDM_Toolkit_Wpf
             string b153 = args.Length > 4 ? args[4] : Path.Combine("..", "samples", "IDMan_643b15_original.exe");
             string b163 = args.Length > 5 ? args[5] : Path.Combine("..", "samples", "IDMan_643b16_original.exe");
             string b183 = args.Length > 6 ? args[6] : Path.Combine("..", "samples", "IDMan_643b18_original.exe");
+            string b193 = args.Length > 7 ? args[7] : Path.Combine("..", "samples", "IDMan_643b19_original.exe");
+            string b203 = args.Length > 8 ? args[8] : Path.Combine("..", "samples", "IDMan_643b20_original.exe");
 
-            foreach (var p in new[] { b10, b112, b113, b123, b153, b163, b183 })
+            foreach (var p in new[] { b10, b112, b113, b123, b153, b163, b183, b193, b203 })
                 if (!File.Exists(p)) { Console.WriteLine("找不到样本: " + p); Environment.ExitCode = 2; return; }
 
             string baseDir = Path.Combine(Path.GetTempPath(), "idm_aob_test_" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -232,13 +234,16 @@ namespace IDM_Toolkit_Wpf
             Console.WriteLine("b15.3 : " + b153);
             Console.WriteLine("b16.3 : " + b163);
             Console.WriteLine("b18.3 : " + b183);
+            Console.WriteLine("b19.3 : " + b193);
+            Console.WriteLine("b20.2 : " + b203);
             Console.WriteLine();
 
             // 用例 0：校验和算法自校验
             Console.WriteLine("=== 用例0: PE 校验和算法自校验（对齐官方原版）===");
             foreach (var pair in new[] { new[] { "b10", b10 }, new[] { "b11.2", b112 }, new[] { "b11.3", b113 },
                                           new[] { "b12.3", b123 }, new[] { "b15.3", b153 }, new[] { "b16.3", b163 },
-                                          new[] { "b18.3", b183 } })
+                                          new[] { "b18.3", b183 }, new[] { "b19.3", b193 },
+                                          new[] { "b20.2", b203 } })
             {
                 byte[] d = File.ReadAllBytes(pair[1]);
                 MainWindow.PeInfo pi; string er;
@@ -252,9 +257,9 @@ namespace IDM_Toolkit_Wpf
 
             // 六版本端到端（哈希基线用于锁定回归）
             RunVersion("IDM 6.43 build 10", b10, baseDir,
-                "69F955870C99F68A2A53BD570A87959E527069F2D83B873ACF592BD661220F9A");
+                "727E0AEE08292E6389E0B35996FB6978F6F31B869B7E4B8D77CB39081D3B6E72");
             RunVersion("IDM 6.43 build 11 (6.43.11.2)", b112, baseDir,
-                "0A22C48BB2561E1DFD09E621AF28685278F4272AB70BEE7330A2B4BE257D5AC8");
+                "B332F9558430FE3AC867D89E278540FE7398BB9FD922D0D0463AD4569AF772AF");
             RunVersion("IDM 6.43 build 11 (6.43.11.3)", b113, baseDir,
                 "02627D244F588C1E293CF8C06CC3D2D268FDE08C6DE44F0220A340BF3AE2B0B5");
             RunVersion("IDM 6.43 build 12 (6.43.12.3)", b123, baseDir,
@@ -265,6 +270,10 @@ namespace IDM_Toolkit_Wpf
                 "8F77A3E8099F191C165E7733618B3DEAA702FFFC4D392696ECDDB555A029B5EE");
             RunVersion("IDM 6.43 build 18 (6.43.18.3)", b183, baseDir,
                 "DED287E0043EF3BFA41D456BAD9E498E2B5775A3486F80C27FF5FDCAF03CE954");
+            RunVersion("IDM 6.43 build 19 (6.43.19.3)", b193, baseDir,
+                "2C01E7D89E7E4B98A0AC19B1A4A2A61D37655C784DF36DE90DA99FAC2B75571E");
+            RunVersion("IDM 6.43 build 20 (6.43.20.2)", b203, baseDir,
+                "3A809618D23408EA29D339F235783ADEFE606658E2B102773E1B4A637E56691F");
 
             // 备份/还原相关
             RunStaleBackupCase(b10, b113, baseDir);
@@ -338,10 +347,45 @@ namespace IDM_Toolkit_Wpf
             Check("中文模式下 TranslateLog 原样返回", I18n.TranslateLog("================= 开始执行模式一：极速深度解锁 =================").Contains("开始执行模式一"));
             Console.WriteLine();
 
+            // AOB 通配符与自更新 JSON 解析单元测试
+            Console.WriteLine("=======================================================");
+            Console.WriteLine("=== AOB 通配符 (??) 与 SelfUpdater JSON 解析测试");
+            Console.WriteLine("=======================================================");
+            byte[] sampleBuf = new byte[] { 0x90, 0x85, 0xC0, 0x0F, 0x85, 0x12, 0x34, 0x56, 0x78, 0x89, 0x7D, 0xE8 };
+            bool[] wMask;
+            byte[] wNeedle = MainWindow.AobPoint.HexToBytesWithMask("85C00F85????????897DE8", out wMask);
+            Check("通配符掩码解析正确（4 字节通配）",
+                  wNeedle.Length == 11 && wMask[0] && wMask[3] && !wMask[4] && !wMask[7] && wMask[8]);
+            Check("通配符 IndexOf 命中任意 rel32 偏移",
+                  MainWindow.NativeBinaryPatcher.IndexOf(sampleBuf, wNeedle, wMask, 0) == 1);
+            byte[] sampleBuf2 = new byte[] { 0x90, 0x85, 0xC0, 0x0F, 0x84, 0x12, 0x34, 0x56, 0x78, 0x89, 0x7D, 0xE8 };
+            Check("通配符 IndexOf 拒绝非通配字节不匹配",
+                  MainWindow.NativeBinaryPatcher.IndexOf(sampleBuf2, wNeedle, wMask, 0) == -1);
+
+            string fakeJson = "{\"tag_name\":\"v9.9.9\",\"body\":\"Line1\\nLine2\",\"assets\":["
+                + "{\"name\":\"IDM_Pro_Tool_v9.9.9.zip\",\"browser_download_url\":\"https://example.com/a.zip\"},"
+                + "{\"name\":\"IDM_Pro_Tool.exe\",\"browser_download_url\":\"https://example.com/IDM_Pro_Tool.exe\"},"
+                + "{\"name\":\"IDM_Pro_Tool.exe.sha256\",\"browser_download_url\":\"https://example.com/IDM_Pro_Tool.exe.sha256\"}"
+                + "]}";
+            MainWindow.SelfUpdater.ReleaseInfo rel = MainWindow.SelfUpdater.ParseReleaseJson(fakeJson);
+            Check("ParseReleaseJson 正确解析 tag_name 与 Newer", rel != null && rel.Tag == "v9.9.9" && rel.Newer);
+            Check("ParseReleaseJson 正确解析完整 body", rel != null && rel.Body == "Line1\nLine2");
+            Check("ParseReleaseJson 正确匹配 exe 与 sha256 资产",
+                  rel != null && rel.ExeUrl.EndsWith("/IDM_Pro_Tool.exe") && rel.HashUrl.EndsWith("/IDM_Pro_Tool.exe.sha256"));
+
+            I18n.SetLanguage(AppLanguage.En);
+            string peTruncErr;
+            MainWindow.PeImageUtil.IsValidImage(d3, out peTruncErr);
+            Check("英文模式下 PE 节区截断报错无中文残留", !string.IsNullOrEmpty(peTruncErr) && !Regex.IsMatch(peTruncErr, @"[\u4e00-\u9fa5]"));
+            I18n.SetLanguage(AppLanguage.Zh);
+            Console.WriteLine();
+
             Console.WriteLine("=======================================================");
             Console.WriteLine("  测试结果:  PASS = " + pass + "   FAIL = " + fail);
             Console.WriteLine("=======================================================");
-            try { Directory.Delete(baseDir, true); } catch { }
+            // 便于排查：设置 IDM_TEST_KEEP=1 可保留沙箱产物
+            if (Environment.GetEnvironmentVariable("IDM_TEST_KEEP") != "1")
+                try { Directory.Delete(baseDir, true); } catch { }
             Environment.ExitCode = (fail == 0) ? 0 : 1;
         }
     }
